@@ -1,0 +1,243 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Long Way Down</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0a0a0c;font-family:Inter,sans-serif;color:#e8e6e0;overflow:hidden}
+#hud{position:fixed;top:14px;left:14px;background:rgba(10,10,12,.78);padding:13px 15px;border-radius:10px;z-index:5;max-width:265px}
+#hud h1{font-family:Fraunces,serif;font-weight:600;font-size:18px;margin:0 0 2px;letter-spacing:.04em}
+#hud h1 em{font-style:normal;font-weight:300;color:#c9975a}
+#hud .s{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:#857d72;margin-bottom:6px}
+#hud .m{font-family:'IBM Plex Mono',monospace;font-size:10px;color:#a39a8c;line-height:1.7}
+#hud .m b{color:#e8e6e0;font-weight:500}
+#stats{position:fixed;top:14px;right:14px;background:rgba(10,10,12,.78);padding:12px 16px;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:11px;z-index:5;text-align:right}
+#stats .lbl{color:#857d72;font-size:9px;letter-spacing:.1em}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;font-family:'IBM Plex Mono',monospace;color:#e2c89a;font-size:18px}
+#msg{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:rgba(10,10,12,.88);padding:8px 18px;border-radius:8px;font-family:Fraunces,serif;font-weight:300;font-size:15px;color:#e2c89a;z-index:5}
+#over{position:fixed;inset:0;background:rgba(6,6,8,.93);display:none;align-items:center;justify-content:center;z-index:10}
+#over .card{background:#121114;border:1px solid #33302c;border-radius:12px;padding:34px 42px;text-align:center;max-width:430px}
+#over h2{font-family:Fraunces,serif;font-weight:300;font-size:30px;margin:0 0 8px}
+#over p{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#a39a8c;line-height:1.8}
+#over button{margin-top:14px;background:#7a5a2e;border:none;color:#e8e6e0;padding:10px 22px;border-radius:8px;cursor:pointer;font-size:13px}
+</style></head><body>
+<div id="hud"><h1>The Long <em>Way Down</em></h1>
+<div class="s">an inclined elevator, an unfinished shaft, no bottom on record.</div>
+<div class="m"><b>wasd</b> move on the platform · <b>arrows</b> look<br><b>space / click</b> fire at crosshair · <b>g</b> god mode<br>drones dive · crawlers board · every 100m a <b>railbreaker</b> blocks the track - kill it before you arrive</div></div>
+<div id="stats"><div class="lbl">HULL</div><div id="hp" style="font-size:16px;color:#c96a4a">100</div>
+<div class="lbl" style="margin-top:5px">DEPTH</div><div id="depth" style="font-size:16px;color:#e2c89a">0 m</div>
+<div class="lbl" style="margin-top:5px">KILLS</div><div id="kills" style="font-size:16px;color:#a39a8c">0</div>
+<div id="god" style="margin-top:6px;color:#8ac9a2;display:none">GOD MODE</div></div>
+<div id="cross">+</div>
+<div id="msg">the cable hums. the shaft does not end.</div>
+<div id="over"><div class="card"><h2 id="ovT"></h2><p id="ovP"></p><button onclick="location.reload()">ride again</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0a0c);scene.fog=new THREE.FogExp2(0x0a0a0c,.010);
+const cam=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,300);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(ren.domElement);
+scene.add(new THREE.AmbientLight(0x8a7a62,.85));
+const key2=new THREE.DirectionalLight(0xc9b48a,.7);key2.position.set(20,30,20);scene.add(key2);
+const fill=new THREE.DirectionalLight(0x5a6a8a,.25);fill.position.set(-30,10,-40);scene.add(fill);
+// PLATFORM: wide and long, tilted on the diagonal
+const plat=new THREE.Group();
+const deck=new THREE.Mesh(new THREE.BoxGeometry(26,1,44),new THREE.MeshLambertMaterial({color:0x4a443a}));plat.add(deck);
+// deck stripes
+for(let i=0;i<8;i++){const s=new THREE.Mesh(new THREE.PlaneGeometry(25,.7),new THREE.MeshBasicMaterial({color:0x3a352c}));
+ s.rotation.x=-Math.PI/2;s.position.set(0,.51,-19+i*5);plat.add(s);}
+// railings
+[[-12.8,0],[12.8,0]].forEach(([x])=>{const r=new THREE.Mesh(new THREE.BoxGeometry(.4,1.6,44),new THREE.MeshLambertMaterial({color:0x4a423a}));r.position.set(x,1.3,0);plat.add(r);});
+const backRail=new THREE.Mesh(new THREE.BoxGeometry(26,1.6,.4),new THREE.MeshLambertMaterial({color:0x4a423a}));backRail.position.set(0,1.3,21.8);plat.add(backRail);
+// drive rig above (cable housing)
+const rig=new THREE.Mesh(new THREE.BoxGeometry(8,4,6),new THREE.MeshLambertMaterial({color:0x38322a}));rig.position.set(0,9,-20);plat.add(rig);
+const cable=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,120,8),new THREE.MeshLambertMaterial({color:0x55504a}));cable.position.set(0,60,-28);cable.rotation.x=.42;plat.add(cable);
+const platLight=new THREE.PointLight(0xe2c89a,2.4,70);platLight.position.set(0,7,0);plat.add(platLight);
+[[-10,-14],[10,-14],[-10,10],[10,10]].forEach(([x,z])=>{const f=new THREE.PointLight(0xd8b98a,.7,34);f.position.set(x,5,z);plat.add(f);});
+plat.rotation.x=-.42;scene.add(plat); // the diagonal
+// SHAFT: recycled ring segments with window dioramas
+const SEGS=[],SEGLEN=30,NSEG=14;
+function diorama(g){// window content: mecha, tubes, or machines
+ const t=Math.floor(Math.random()*3);
+ const glow=new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({color:[0x8a6a3a,0x4a6a72,0x6a4a52][t]}));
+ glow.position.z=.1;g.add(glow);
+ if(t===0){// mecha silhouette
+  const m=new THREE.MeshLambertMaterial({color:0x1c1a16});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.6,2.6,1),m);body.position.set(0,.3,.5);g.add(body);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(.9,.8,.9),m);head.position.set(0,2,.5);g.add(head);
+  [[-1.3],[1.3]].forEach(([x])=>{const arm=new THREE.Mesh(new THREE.BoxGeometry(.6,2.4,.7),m);arm.position.set(x,.4,.5);g.add(arm);});
+ }else if(t===1){// giant tubes
+  for(let i=0;i<3;i++){const tube=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,6.4,8),new THREE.MeshLambertMaterial({color:0x22333a}));
+   tube.position.set(-1.8+i*1.8,0,.5);g.add(tube);
+   const cap=new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.4,8),new THREE.MeshLambertMaterial({color:0x161a1c}));
+   cap.position.set(-1.8+i*1.8,3.2,.5);g.add(cap);}
+ }else{// machine stack
+  for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(1.4+Math.random(),1.2+Math.random()*1.4,1),new THREE.MeshLambertMaterial({color:0x201d18}));
+   b.position.set(-2.2+i*1.6,-1.5+Math.random(),.5);g.add(b);}}}
+function makeSeg(){
+ const g=new THREE.Group();
+ const wall=new THREE.Mesh(new THREE.CylinderGeometry(34,34,SEGLEN,14,1,true),new THREE.MeshLambertMaterial({color:0x2e2a24,side:THREE.BackSide}));
+ g.add(wall);
+ // ribs
+ for(let i=0;i<3;i++){const rib=new THREE.Mesh(new THREE.TorusGeometry(33.6,.5,6,14),new THREE.MeshLambertMaterial({color:0x2a261f}));
+  rib.rotation.x=Math.PI/2;rib.position.y=-SEGLEN/2+5+i*10;g.add(rib);}
+ // windows with dioramas
+ for(let i=0;i<3;i++){const a=Math.random()*Math.PI*2,y=-10+i*9;
+  const w=new THREE.Group();
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(8.4,8.4,.6),new THREE.MeshLambertMaterial({color:0x2e2a24}));w.add(frame);
+  diorama(w);
+  w.position.set(Math.cos(a)*32.8,y,Math.sin(a)*32.8);
+  w.lookAt(0,y,0);g.add(w);}
+ // hazard lamp
+ const lamp=new THREE.Mesh(new THREE.SphereGeometry(.3,6,5),new THREE.MeshBasicMaterial({color:0xc9863a}));
+ const la=Math.random()*Math.PI*2;lamp.position.set(Math.cos(la)*33,12,Math.sin(la)*33);g.add(lamp);
+ const ll=new THREE.PointLight(0xc9863a,1.0,30);ll.position.copy(lamp.position);g.add(ll);
+ scene.add(g);return g;}
+for(let i=0;i<NSEG;i++){const g=makeSeg();g.position.y=-i*SEGLEN;SEGS.push(g);}
+// track ahead (the diagonal rail line going down)
+const rail=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,600,8),new THREE.MeshLambertMaterial({color:0x3a352c}));
+rail.rotation.x=Math.PI/2-.42;rail.position.set(0,-110,-250);scene.add(rail);
+// player (third person marker)
+const pl=new THREE.Group();
+const pb=new THREE.Mesh(new THREE.CylinderGeometry(.45,.55,1.6,8),new THREE.MeshLambertMaterial({color:0x5a5044}));pb.position.y=.8;pl.add(pb);
+const ph=new THREE.Mesh(new THREE.SphereGeometry(.34,8,7),new THREE.MeshLambertMaterial({color:0xc9a684}));ph.position.y=1.95;pl.add(ph);
+const gun=new THREE.Mesh(new THREE.BoxGeometry(.24,.3,1.7),new THREE.MeshLambertMaterial({color:0x2e2a24}));gun.position.set(.55,1.3,-.6);pl.add(gun);
+scene.add(pl);
+pl.position.set(0,1,14);
+// enemies
+const drones=[],crawlers=[];
+function drone(){const g=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshLambertMaterial({color:0x4a4438}));g.add(b);
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(.32,6,5),new THREE.MeshBasicMaterial({color:0xc94a3a}));eye.position.z=.85;g.add(eye);
+ [[-1.3],[1.3]].forEach(([x])=>{const w=new THREE.Mesh(new THREE.BoxGeometry(1.1,.12,.5),new THREE.MeshLambertMaterial({color:0x33302a}));w.position.set(x,0,0);g.add(w);});
+ const a=Math.random()*Math.PI*2;
+ g.position.set(Math.cos(a)*20,-26-Math.random()*20,Math.sin(a)*20-30);
+ scene.add(g);drones.push({g,hp:2,ph:Math.random()*7});}
+function crawler(){const g=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.SphereGeometry(.9,8,6),new THREE.MeshLambertMaterial({color:0x3a4436}));b.position.y=.8;b.scale.z=1.5;g.add(b);
+ for(let i=0;i<6;i++){const l=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,1.2,5),new THREE.MeshLambertMaterial({color:0x2a3226}));
+  const s=i<3?-1:1;l.position.set(s*.9,.5,-.6+(i%3)*.7);l.rotation.z=s*.9;g.add(l);}
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(.18,6,5),new THREE.MeshBasicMaterial({color:0xd8b46a}));eye.position.set(0,1.1,1.2);g.add(eye);
+ g.position.set((Math.random()-.5)*20,.1,-20);
+ scene.add(g);crawlers.push({g,hp:2});}
+// boss
+let boss=null;
+function spawnBoss(){const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(9,4,7),new THREE.MeshLambertMaterial({color:0x4a3a32}));body.position.y=3;g.add(body);
+ const jaw=new THREE.Mesh(new THREE.BoxGeometry(7,1.6,3),new THREE.MeshLambertMaterial({color:0x33261f}));jaw.position.set(0,1.4,4);g.add(jaw);
+ for(let i=0;i<4;i++){const leg=new THREE.Mesh(new THREE.CylinderGeometry(.3,.4,7,6),new THREE.MeshLambertMaterial({color:0x2a211c}));
+  const s=i<2?-1:1;leg.position.set(s*5,1.5,-2+(i%2)*4);leg.rotation.z=s*.5;g.add(leg);}
+ const eye=new THREE.Mesh(new THREE.BoxGeometry(4,.7,.4),new THREE.MeshBasicMaterial({color:0xc94a3a}));eye.position.set(0,4,3.6);g.add(eye);
+ const warn=new THREE.PointLight(0xc94a3a,.9,30);warn.position.set(0,5,4);g.add(warn);
+ g.position.set(0,-95,-70);scene.add(g);
+ boss={g,hp:14,dist:110};
+ say('the track ahead screams. RAILBREAKER at 100 meters.');}
+// tracer
+const tracerMat=new THREE.LineBasicMaterial({color:0xe2c89a,transparent:true,opacity:.9});
+let tracer=null,tracerT=0;
+let hp=100,kills=0,depth=0,sim=0,over=false,god=false,yaw=0,pitch=-.06,fireT=0,spawnD=3,spawnC=5;
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==='g'){god=!god;document.getElementById('god').style.display=god?'block':'none';say(god?'god mode. the shaft approves.':'god mode off. the shaft notices.');}
+ if(e.key===' ')e.preventDefault();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('mousedown',()=>{keys[' ']=true;setTimeout(()=>keys[' ']=false,80);});
+function say(s){document.getElementById('msg').textContent=s;}
+function end(){over=true;
+ document.getElementById('over').style.display='flex';
+ document.getElementById('ovT').textContent='End of the Line';
+ document.getElementById('ovP').textContent='the platform grinds to a stop at '+Math.floor(depth)+' meters. the cable keeps humming for a while, out of habit. final tally: '+kills+' kills.';}
+function fire(){
+ if(tracer)scene.remove(tracer);
+ // find nearest enemy near crosshair (angular test from cam forward)
+ const dir=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
+ const all=drones.concat(crawlers).concat(boss?[{g:boss.g,hp:boss.hp,boss:true}]:[]);
+ let best=null,bestA=.13;
+ all.forEach(e=>{const v=e.g.position.clone().sub(cam.position).normalize();
+  const ang=Math.acos(Math.max(-1,Math.min(1,v.dot(dir))));
+  if(ang<bestA){bestA=ang;best=e;}});
+ const from=pl.position.clone().add(new THREE.Vector3(.5,1.6,0));
+ const to=best?best.g.position.clone():cam.position.clone().add(dir.multiplyScalar(60));
+ const geo=new THREE.BufferGeometry().setFromPoints([from,to]);
+ tracer=new THREE.Line(geo,tracerMat);scene.add(tracer);tracerT=.09;
+ if(best){
+  if(best.boss){boss.hp--;boss.g.children[0].material.color.setHex(0xc9863a);
+   setTimeout(()=>{if(boss)boss.g.children[0].material.color.setHex(0x4a3a32);},70);
+   if(boss.hp<=0){scene.remove(boss.g);boss=null;kills++;document.getElementById('kills').textContent=kills;say('railbreaker down. the track clears its throat and carries on.');}}
+  else{best.hp--;
+   if(best.hp<=0){scene.remove(best.g);
+    let i=drones.indexOf(best);if(i>=0)drones.splice(i,1);
+    i=crawlers.indexOf(best);if(i>=0)crawlers.splice(i,1);
+    kills++;document.getElementById('kills').textContent=kills;}}}}
+function step(dt){sim+=dt;if(over)return;
+ // look
+ if(keys['arrowleft'])yaw+=dt*1.8;if(keys['arrowright'])yaw-=dt*1.8;
+ if(keys['arrowup'])pitch=Math.min(.9,pitch+dt*1.2);if(keys['arrowdown'])pitch=Math.max(-.9,pitch-dt*1.2);
+ // move on deck
+ const sp=11;let mx=0,mz=0;
+ if(keys['w'])mz-=1;if(keys['s'])mz+=1;if(keys['a'])mx-=1;if(keys['d'])mx+=1;
+ const ml=Math.hypot(mx,mz);
+ if(ml){pl.position.x+=mx/ml*sp*dt;pl.position.z+=mz/ml*sp*dt;}
+ pl.position.x=Math.max(-12,Math.min(12,pl.position.x));
+ pl.position.z=Math.max(-20,Math.min(20,pl.position.z));
+ // descent: world scrolls up
+ const speed=14;
+ depth+=speed*dt*.8;
+ document.getElementById('depth').textContent=Math.floor(depth)+' m';
+ SEGS.forEach(g=>{g.position.y+=speed*dt;
+  if(g.position.y>SEGLEN*2.2){g.position.y-=SEGLEN*NSEG;}});
+ rail.material.map=null;
+ // camera third person with yaw/pitch look
+ const cxo=Math.sin(yaw)*-14,czo=Math.cos(yaw)*14;
+ cam.position.lerp(new THREE.Vector3(pl.position.x+cxo*.6,pl.position.y+7+Math.sin(pitch)*-8,pl.position.z+czo*.6),.12);
+ const look=new THREE.Vector3(pl.position.x-Math.sin(yaw)*10,pl.position.y+2+Math.tan(pitch)*10,pl.position.z-Math.cos(yaw)*10);
+ cam.lookAt(look);
+ // spawns
+ spawnD-=dt;if(spawnD<=0){drone();spawnD=Math.max(1.4,4-depth/300);}
+ spawnC-=dt;if(spawnC<=0){crawler();spawnC=Math.max(2.2,6-depth/300);}
+ // boss every 100m
+ if(!boss&&Math.floor(depth/100)>Math.floor((depth-speed*dt*.8)/100)&&depth>50)spawnBoss();
+ if(boss){boss.dist-=speed*dt*.8;
+  boss.g.position.y+= (0-boss.g.position.y)*dt*.05+speed*dt*.55;
+  boss.g.position.z= -70+ (110-boss.dist)*.2;
+  boss.g.rotation.z=Math.sin(sim*2)*.04;
+  if(boss.dist<12){if(!god){hp-=40;}scene.remove(boss.g);boss=null;say('the railbreaker holds. the platform slams through. hull takes the hit.');}}
+ // drones dive at player
+ drones.forEach(d=>{const v=pl.position.clone().sub(d.g.position);
+  const dist=v.length();v.normalize();
+  d.g.position.add(v.multiplyScalar(dt*(5.5+depth/400)));
+  d.g.position.y+=Math.sin(sim*3+d.ph)*dt*2;
+  d.g.lookAt(pl.position);
+  if(dist<2.2){scene.remove(d.g);drones.splice(drones.indexOf(d),1);
+   if(!god){hp-=12;document.getElementById('hp').textContent=Math.max(0,Math.ceil(hp));}
+   say('a drone clips the deck and bursts.');}});
+ // crawlers board and approach
+ crawlers.forEach(c=>{const v=new THREE.Vector3(pl.position.x-c.g.position.x,0,pl.position.z-c.g.position.z);
+  const dist=v.length();v.normalize();
+  c.g.position.add(v.multiplyScalar(dt*3.2));
+  c.g.rotation.y=Math.atan2(v.x,v.z);
+  c.g.position.y=.1+Math.abs(Math.sin(sim*6))*.08;
+  if(dist<1.8){if(!god){hp-=dt*16;document.getElementById('hp').textContent=Math.max(0,Math.ceil(hp));}}});
+ // fire
+ fireT-=dt;
+ if(keys[' ']&&fireT<=0){fire();fireT=.22;}
+ if(tracer){tracerT-=dt;if(tracerT<=0){scene.remove(tracer);tracer=null;}}
+ if(god){hp=100;}
+ document.getElementById('hp').textContent=Math.max(0,Math.ceil(hp));
+ if(hp<=0){end();return;}
+ if(Math.floor(depth)%100<2&&Math.floor(depth)>2&&Math.random()<dt*.5)say('depth '+Math.floor(depth)+'. no floor on the manifest.');}
+let last=0;
+function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05)||0;last=t;step(dt);ren.render(scene,cam);}
+cam.position.set(0,9,26);cam.lookAt(0,2,0);
+loop();
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});
+if(location.search.includes('qa=1')){
+ for(let i=0;i<360;i++)step(1/60);
+ over=false;hp=god?100:64;document.getElementById('hp').textContent=Math.ceil(hp);
+ // stage a drone and crawler in view, boss ahead
+ drone();drones[drones.length-1].g.position.set(2,4,-14);
+ crawler();crawlers[crawlers.length-1].g.position.set(-4,.3,-8);
+ spawnBoss();boss.g.position.set(0,-4,-48);boss.dist=64;
+ yaw=.12;pitch=-.02;
+ cam.position.set(pl.position.x-1.7,pl.position.y+7,pl.position.z+16);
+ cam.lookAt(pl.position.x-1.2,pl.position.y+2,pl.position.z-12);
+ say('the track ahead screams. RAILBREAKER at 100 meters.');
+ ren.render(scene,cam);}
+</script></body></html>
